@@ -1,0 +1,4 @@
+vendor/
+writable/debugbar/
+writable/logs/
+.env

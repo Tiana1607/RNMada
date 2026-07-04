@@ -34,13 +34,13 @@ cd data/
 
 # Routes nationales (fichier RN_mada.gpkg, couche "roads")
 # Seules les colonnes utiles sont importées
-ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=j" \
+ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=postgres" \
   -nln routes_nationales -lco GEOMETRY_NAME=geom \
   -select "name,highway,adm1_name,adm2_name" \
   -nlt PROMOTE_TO_MULTI RN_mada.gpkg roads
 
 # POIs (fichier poi.gpkg, couche "points_of_interest")
-ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=j" \
+ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=postgres" \
   -nln poi -lco GEOMETRY_NAME=geom \
   -select "name,amenity,opening_hours,addr_street,addr_city" \
   poi.gpkg points_of_interest
@@ -49,7 +49,7 @@ ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig passw
 ### 3. Exécuter le script SQL complet
 
 ```bash
-psql -U postgres -d projet_sig -f data/setup.sql
+psql -U postgres -d projet_sig -f setup.sql
 ```
 
 Ce script effectue :

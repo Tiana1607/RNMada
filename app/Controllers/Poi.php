@@ -25,7 +25,7 @@ class Poi extends BaseController
         $type = $this->request->getGet('type');
         $rnRef = $this->request->getGet('rn');
 
-        $sql = "SELECT poi_nom AS name, poi_type AS type, ville AS addr_city,
+        $sql = "SELECT fid, poi_nom AS name, poi_type AS type, ville AS addr_city,
                        rn_ref, type_route AS type_rn, distance_m, lng, lat
                 FROM pois_autour_rn
                 WHERE 1=1";
@@ -54,6 +54,14 @@ class Poi extends BaseController
     {
         return $this->response->setJSON(
             $this->db->query("SELECT ref, villes_principales, longueur_km, groupe FROM rn_officielles ORDER BY ref")->getResultArray()
+        );
+    }
+
+    // JSON de la liste des villes pour le départ / arrivée
+    public function citiesJson(): \CodeIgniter\HTTP\Response
+    {
+        return $this->response->setJSON(
+            $this->db->query("SELECT nom, lat, lng FROM villes ORDER BY nom")->getResultArray()
         );
     }
 
