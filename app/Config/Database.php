@@ -28,7 +28,7 @@ class Database extends Config
         'DSN'        => '',
         'hostname'   => 'localhost',
         'username'   => 'postgres',
-        'password'   => 'j',
+        'password'   => 'postgres',
         'database'   => 'projet_sig',
         'schema'     => 'public',
         'DBDriver'   => 'Postgre',

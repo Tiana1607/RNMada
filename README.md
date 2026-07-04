@@ -27,14 +27,34 @@ psql -h localhost -U postgres -d projet_sig -c "CREATE EXTENSION postgis;"
 psql -h localhost -U postgres -d projet_sig -c "CREATE EXTENSION postgis_topology;"
 psql -h localhost -U postgres -d projet_sig -c "CREATE EXTENSION pgrouting;"
 
-# 2. Import GPKG
-ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=j" \
-  -nln routes_nationales -lco GEOMETRY_NAME=geom -nlt PROMOTE_TO_MULTI \
-  data/RN_mada.gpkg roads
+# Routes nationales (fichier RN_mada.gpkg, couche "roads")
+# Seules les colonnes utiles sont importées
+ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=postgres" \
+  -nln routes_nationales -lco GEOMETRY_NAME=geom \
+  -select "name,highway,adm1_name,adm2_name" \
+  -nlt PROMOTE_TO_MULTI RN_mada.gpkg roads
 
-ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=j" \
+# POIs (fichier poi.gpkg, couche "points_of_interest")
+ogr2ogr -f "PostgreSQL" PG:"host=localhost user=postgres dbname=projet_sig password=postgres" \
   -nln poi -lco GEOMETRY_NAME=geom \
-  data/poi.gpkg points_of_interest
+  -select "name,amenity,opening_hours,addr_street,addr_city" \
+  poi.gpkg points_of_interest
+```
+
+### 3. Exécuter le script SQL complet
+
+```bash
+psql -U postgres -d projet_sig -f setup.sql
+```
+
+Ce script effectue :
+- Création des tables `villes` et `rn_officielles`
+- Insertion des 112 villes avec leurs coordonnées GPS
+- Insertion des 69 routes nationales officielles
+- Assignation des numéros RN aux segments routiers OSM (par nom puis par proximité spatiale)
+- Création de la vue matérialisée `pois_autour_rn` (buffer 1 km)
+
+### 4. Configurer l'application web
 
 # 3. Script SQL
 psql -h localhost -U postgres -d projet_sig -f data/setup.sql
