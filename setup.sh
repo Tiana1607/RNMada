@@ -7,7 +7,7 @@ set -e
 
 DB_NAME="projet_sig"
 DB_USER="postgres"
-DB_PASS="j"
+DB_PASS="postgres"
 DB_HOST="localhost"
 
 GPKG_ROADS="data/RN_mada.gpkg"
