@@ -228,75 +228,110 @@ INSERT INTO rn_officielles (ref, villes_principales, longueur_km, groupe, villes
 -- ============================================================
 -- 3. Routes nationales (table créée par ogr2ogr)
 --    Supporte l'import direct ou via staging_rn
+--    Détecte automatiquement le nom de la colonne géométrique
 -- ============================================================
 DO $$
+DECLARE
+    geom_col varchar;
 BEGIN
     -- Si routes_nationales n'existe pas, essayer depuis staging_rn
-    IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'routes_nationales')
-       AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'staging_rn') THEN
-        CREATE TABLE routes_nationales AS
-        SELECT fid, name, highway, adm1_name, adm2_name, geom
-        FROM staging_rn;
-    END IF;
-END $$;
-
--- Ne rien faire si la table n'existe toujours pas
-DO $$
-BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'routes_nationales') THEN
-        RAISE EXCEPTION 'Table routes_nationales introuvable. Importez d''abord le GPKG (voir README.md)';
+        IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'staging_rn') THEN
+            CREATE TABLE routes_nationales AS
+            SELECT fid, name, highway, adm1_name, adm2_name, geom
+            FROM staging_rn;
+        ELSE
+            RAISE EXCEPTION 'Table routes_nationales introuvable. Importez d''abord le GPKG (voir README.md)';
+        END IF;
     END IF;
-END $$;
 
-ALTER TABLE routes_nationales ADD COLUMN IF NOT EXISTS ref VARCHAR(10);
-ALTER TABLE routes_nationales ADD COLUMN IF NOT EXISTS ref_source VARCHAR(20);
-ALTER TABLE routes_nationales ADD COLUMN IF NOT EXISTS id SERIAL;
+    -- Ajouter ref et ref_source
+    ALTER TABLE routes_nationales ADD COLUMN IF NOT EXISTS ref VARCHAR(10);
+    ALTER TABLE routes_nationales ADD COLUMN IF NOT EXISTS ref_source VARCHAR(20);
 
-DO $$
-BEGIN
+    -- Ajouter id SERIAL si pas déjà présent
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'routes_nationales' AND column_name = 'id'
+                     AND is_identity = 'NO') THEN
+        -- Vérifier si une colonne id existe déjà
+        IF EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'routes_nationales' AND column_name = 'id') THEN
+            ALTER TABLE routes_nationales ALTER COLUMN id TYPE integer USING id::integer;
+            ALTER TABLE routes_nationales ALTER COLUMN id SET NOT NULL;
+        ELSE
+            ALTER TABLE routes_nationales ADD COLUMN id SERIAL;
+        END IF;
+    END IF;
+
+    -- Ajouter clé primaire
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'routes_nationales_pkey') THEN
         ALTER TABLE routes_nationales ADD PRIMARY KEY (id);
     END IF;
-END $$;
 
-CREATE INDEX IF NOT EXISTS idx_routes_nationales_geom ON routes_nationales USING GIST (geom);
+    -- Détecter et renommer la colonne géométrique si nécessaire
+    SELECT column_name INTO geom_col FROM information_schema.columns
+    WHERE table_name = 'routes_nationales'
+      AND udt_name IN ('geometry', 'geography')
+      AND column_name != 'id'
+    LIMIT 1;
+
+    IF geom_col IS NULL THEN
+        RAISE WARNING 'Aucune colonne géométrique trouvée dans routes_nationales. Import invalide.';
+    ELSIF geom_col != 'geom' THEN
+        EXECUTE format('ALTER TABLE routes_nationales RENAME COLUMN %I TO geom', geom_col);
+    END IF;
+
+    -- Index spatial
+    IF geom_col IS NOT NULL THEN
+        CREATE INDEX IF NOT EXISTS idx_routes_nationales_geom ON routes_nationales USING GIST (geom);
+    END IF;
+END $$;
 
 -- ============================================================
 -- 4. Création de la table poi (depuis staging_poi ou direct)
 -- ============================================================
 DO $$
+DECLARE
+    geom_col varchar;
 BEGIN
-    -- Cas 1 : import direct dans poi (colonne 'type' existe déjà)
+    -- Cas 1 : table poi existe déjà
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'poi') THEN
-        -- Vérifier si la colonne 'type' existe
-        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'poi' AND column_name = 'type') THEN
-            -- Rien à faire, la table est déjà prête
-            NULL;
-        ELSIF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'poi' AND column_name = 'amenity') THEN
-            -- Renommer amenity → type
-            ALTER TABLE poi RENAME COLUMN amenity TO type;
+        -- Vérifier colonne type
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'poi' AND column_name = 'type') THEN
+            IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'poi' AND column_name = 'amenity') THEN
+                ALTER TABLE poi RENAME COLUMN amenity TO type;
+            END IF;
         END IF;
-    -- Cas 2 : import dans staging_poi
+        -- Détecter colonne géométrique
+        SELECT column_name INTO geom_col FROM information_schema.columns
+        WHERE table_name = 'poi' AND udt_name IN ('geometry', 'geography') LIMIT 1;
+        IF geom_col IS NOT NULL AND geom_col != 'geom' THEN
+            EXECUTE format('ALTER TABLE poi RENAME COLUMN %I TO geom', geom_col);
+        END IF;
+    -- Cas 2 : staging_poi existe
     ELSIF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'staging_poi') THEN
         CREATE TABLE poi AS
         SELECT fid, name, amenity AS type, addr_street, addr_city, opening_hours, geom
         FROM staging_poi
         WHERE amenity IN ('restaurant', 'pharmacy', 'fuel');
-    -- Cas 3 : créer une table vide (l'utilisateur devra importer les données)
+    -- Cas 3 : créer vide
     ELSE
         CREATE TABLE poi (
             fid integer,
-            name character varying,
-            type character varying,
-            addr_street character varying,
-            addr_city character varying,
-            opening_hours character varying,
+            name varchar,
+            type varchar,
+            addr_street varchar,
+            addr_city varchar,
+            opening_hours varchar,
             geom geometry(Geometry, 4326)
         );
     END IF;
-END $$;
 
-CREATE INDEX IF NOT EXISTS idx_poi_geom ON poi USING GIST (geom);
+    -- Index spatial
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'poi' AND column_name = 'geom') THEN
+        CREATE INDEX IF NOT EXISTS idx_poi_geom ON poi USING GIST (geom);
+    END IF;
+END $$;
 
 -- ============================================================
 -- 5. Assignation des ref RN par correspondance de nom OSM

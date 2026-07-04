@@ -6,31 +6,26 @@ Application web CI4 + Leaflet + OSRM pour visualiser les POIs (restaurants, phar
 
 ## Prérequis
 
-- **PostgreSQL 15+** avec extensions PostGIS et pgRouting
-- **PHP 8.2+** avec extensions `intl`, `mbstring`, `curl`, `pgsql`
-- **Composer** (gestionnaire de dépendances PHP)
-- **GDAL** (outil `ogr2ogr` pour l'import des GPKG)
-- Navigateur web moderne
+- **PostgreSQL 15+** avec PostGIS et pgRouting
+- **PHP 8.2+** avec `intl`, `mbstring`, `curl`, `pgsql`
+- **Composer**
+- **GDAL** (`ogr2ogr`)
+- Navigateur web
 
-## Installation
-
-### 1. Base de données PostgreSQL
+## Installation rapide
 
 ```bash
-# Créer la base
-createdb -U postgres projet_sig
-
-# Se connecter et installer les extensions
-psql -U postgres -d projet_sig -c "CREATE EXTENSION postgis;"
-psql -U postgres -d projet_sig -c "CREATE EXTENSION postgis_topology;"
-psql -U postgres -d projet_sig -c "CREATE EXTENSION pgrouting;"
+bash setup.sh
 ```
 
-### 2. Importer les données GPKG
+## Installation manuelle
 
 ```bash
-# Se placer dans le dossier data/
-cd data/
+# 1. Base de données + extensions
+createdb -h localhost -U postgres projet_sig
+psql -h localhost -U postgres -d projet_sig -c "CREATE EXTENSION postgis;"
+psql -h localhost -U postgres -d projet_sig -c "CREATE EXTENSION postgis_topology;"
+psql -h localhost -U postgres -d projet_sig -c "CREATE EXTENSION pgrouting;"
 
 # Routes nationales (fichier RN_mada.gpkg, couche "roads")
 # Seules les colonnes utiles sont importées
@@ -61,63 +56,44 @@ Ce script effectue :
 
 ### 4. Configurer l'application web
 
-```bash
-# Installer les dépendances PHP
-composer install
+# 3. Script SQL
+psql -h localhost -U postgres -d projet_sig -f data/setup.sql
 
-# Copier et éditer le fichier .env
+# 4. Config + lancement
 cp env .env
-```
-
-Dans `.env`, configurer :
-```ini
-CI_ENVIRONMENT = development
-database.default.hostname = localhost
-database.default.database = projet_sig
-database.default.username = postgres
-database.default.password = j
-database.default.DBDriver = Postgre
-database.default.port = 5432
-```
-
-### 5. Lancer le serveur
-
-```bash
+# Éditer .env : database.default.password = j
+composer install
 php spark serve
 ```
 
-Ouvrir http://localhost:8080 dans le navigateur.
+Ouvrir http://localhost:8080
 
-## Structure du projet
+## Structure
 
 ```
 RNMada/
 ├── app/
-│   ├── Config/
-│   │   ├── Database.php      # Connexion PostgreSQL
-│   │   └── Routes.php        # Routes de l'API
-│   ├── Controllers/
-│   │   └── Poi.php           # Endpoints : /pois/json, /pois/refs, /pois/route
-│   └── Views/
-│       └── poi_list.php      # Page Leaflet (carte, autocomplete, routage OSRM)
+│   ├── Config/Database.php
+│   ├── Config/Routes.php
+│   ├── Controllers/Poi.php      # API JSON
+│   └── Views/poi_list.php        # Carte Leaflet
 ├── data/
-│   ├── RN_mada.gpkg          # Fichier GPKG des routes (couche "roads")
-│   ├── poi.gpkg              # Fichier GPKG des POIs (couche "points_of_interest")
-│   ├── setup.sql             # Script SQL complet (tables + matching + vue)
-│   ├── 02_rn_officielles.sql # Script original (création table rn_officielles)
-│   └── 04_fix_all_rn.sql     # Script de matching amélioré
+│   ├── RN_mada.gpkg              # Routes OSM
+│   ├── poi.gpkg                  # POIs OSM
+│   └── setup.sql                 # Tables + matching + vue
+├── setup.sh                      # Installation automatique
 └── README.md
 ```
 
 ## Dépannage
 
-- **Erreur `could not locate cities`** : vérifier que les villes sont bien dans la table `villes`
-- **Pas de POIs affichés** : vérifier que la vue `pois_autour_rn` contient des données (`SELECT COUNT(*) FROM pois_autour_rn`)
-- **Carte blanche** : vérifier la connexion PostgreSQL dans `.env` et `app/Config/Database.php`
-- **Routage OSRM ne fonctionne pas** : l'API publique `router.project-osrm.org` nécessite une connexion internet
+- **`could not locate cities`** → villes absentes de `villes`
+- **Pas de POIs** → `SELECT COUNT(*) FROM pois_autour_rn`
+- **Carte blanche** → connexion PostgreSQL dans `.env`
+- **OSRM ne répond pas** → besoin internet (`router.project-osrm.org`)
 
 ## Remarques
 
-- Les données POIs proviennent d'OpenStreetMap (couverture partielle de Madagascar)
-- Le routage OSRM utilise les villes principales comme waypoints (pas le tracé exact de la RN)
-- Certaines RN très courtes (< 5 km) n'ont pas de segments OSM et utilisent un point de repère approximatif
+- Données POIs = OpenStreetMap (couverture partielle)
+- Routage OSRM = waypoints via villes principales
+- Certaines RN très courtes (< 5 km) utilisent un point approximatif
